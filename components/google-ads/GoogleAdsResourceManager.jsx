@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGoogleAdsAccount } from '../../context/GoogleAdsAccountContext.jsx'
 import { getNexionSession, googleAdsApi } from '../../services/googleAdsApi.js'
 import { MANAGEMENT, managementRows, managementPayload } from '../../utils/googleAdsManagement.js'
 import { hasPerformanceMaxDraft, performanceMaxDraftKey } from '../../utils/performanceMaxDraft.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
-import { formatCurrency } from '../../utils/format.js'
+import { formatCurrency, formatNumber } from '../../utils/format.js'
 import { readGoogleAdsCache, writeGoogleAdsCache } from '../../services/googleAdsCache.js'
 
 const inputClass = 'ads-control'
@@ -58,7 +58,7 @@ export function ManagementForm({ kind, row, dependencies, onClose, onSave }) {
   </div>
 }
 
-export default function GoogleAdsResourceManager({ kind, CreateForm = ManagementForm }) {
+export default function GoogleAdsResourceManager({ kind, CreateForm = ManagementForm, performanceCampaigns = null, performanceLoading = false, performanceError = null, dateRangeControl = null }) {
   const { selected, loading: accountLoading } = useGoogleAdsAccount()
   const config = MANAGEMENT[kind], selectionKey = selected?.key
   const currentSelection = useRef(selectionKey)
@@ -68,6 +68,7 @@ export default function GoogleAdsResourceManager({ kind, CreateForm = Management
   const [editor, setEditor] = useState(null), [action, setAction] = useState(null), [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(''), [error, setError] = useState('')
   const [campaignFilter, setCampaignFilter] = useState(''), [groupFilter, setGroupFilter] = useState('')
+  const performanceById = useMemo(() => new Map((Array.isArray(performanceCampaigns) ? performanceCampaigns : []).map((campaign) => [String(campaign.id), campaign])), [performanceCampaigns])
   useEffect(() => {
     setEditor(null); setAction(null); setError(''); setMessage(''); setCampaignFilter(''); setGroupFilter(''); setState(readGoogleAdsCache(`page:${selectionKey}:${kind}`) || null)
   }, [selectionKey, kind])
@@ -115,7 +116,7 @@ export default function GoogleAdsResourceManager({ kind, CreateForm = Management
   const Form = editor?.row ? ManagementForm : CreateForm
   const removingBudget = kind === 'budgets' && action?.type === 'remove'
   return <section className="ads-stack">
-    <div className="ads-toolbar"><h2 className="ads-page-title">{config.title}</h2><div className="ads-actions"><button disabled={!selected || busy} onClick={() => setRevision((value) => value + 1)} className={buttonClass}>Refresh</button><button disabled={!selected || !current?.dependencies || busy} onClick={() => setEditor({ key: selectionKey, dependencies: current.dependencies })} className="ads-button ads-button--primary">Create {kind === 'adGroups' ? 'Ad Group' : kind === 'ads' ? 'Ad' : kind === 'budgets' ? 'Budget' : kind === 'keywords' ? 'Keyword' : 'Campaign'}</button></div></div>
+    <div className="ads-toolbar"><h2 className="ads-page-title">{config.title}</h2><div className="ads-actions">{dateRangeControl}<button disabled={!selected || busy} onClick={() => setRevision((value) => value + 1)} className={buttonClass}>Refresh</button><button disabled={!selected || !current?.dependencies || busy} onClick={() => setEditor({ key: selectionKey, dependencies: current.dependencies })} className="ads-button ads-button--primary">Create {kind === 'adGroups' ? 'Ad Group' : kind === 'ads' ? 'Ad' : kind === 'budgets' ? 'Budget' : kind === 'keywords' ? 'Keyword' : 'Campaign'}</button></div></div>
     {kind === 'campaigns' && <p className="ads-description">New campaigns use Performance Max and are created paused.</p>}
     {(error || current?.error) && <p role="alert" className="text-red-700">{error || current.error}</p>}
     {message && <p role="status">{message}</p>}
@@ -132,6 +133,12 @@ export default function GoogleAdsResourceManager({ kind, CreateForm = Management
           const statusClass = status === 'ENABLED' ? 'google-campaign-status--enabled' : status === 'PAUSED' ? 'google-campaign-status--paused' : 'google-campaign-status--removed'
           const canEdit = Boolean(row.supported)
           const canChangeStatus = Boolean(row.canChangeStatus ?? row.supported)
+          const metrics = performanceById.get(String(row.id))
+          const metricValue = (key, format) => {
+            if (performanceLoading && !performanceError) return '…'
+            const value = metrics?.[key]
+            return Number.isFinite(Number(value)) && Object.prototype.hasOwnProperty.call(metrics || {}, key) ? format(value) : '—'
+          }
           return <article key={row.id} className="google-campaign-card" role="listitem">
             <div className="google-campaign-card__body">
               <div className="google-campaign-card__header">
@@ -149,6 +156,11 @@ export default function GoogleAdsResourceManager({ kind, CreateForm = Management
                 <div><span>Bidding strategy</span><strong>{row.biddingStrategy || '—'}</strong></div>
                 <div><span>Daily budget</span><strong>{row.amount !== undefined ? formatCurrency(row.amount, selected.currency) : '—'}</strong></div>
                 <div><span>Schedule</span><strong>{row.startDate ? `${row.startDate} – ${row.endDate || 'No end date'}` : 'Not set'}</strong></div>
+              </div>
+              <div className="google-campaign-card__metrics" aria-label="Campaign performance metrics">
+                <div><span>Budget</span><strong>{row.amount !== undefined ? formatCurrency(row.amount, selected.currency) : '—'}</strong></div>
+                <div><span>Spend</span><strong>{metricValue('cost', (value) => formatCurrency(value, selected.currency))}</strong></div>
+                <div><span>Conversions</span><strong>{metricValue('conversions', (value) => formatNumber(value))}</strong></div>
               </div>
               <div className="google-campaign-card__actions">
                 <span className="google-campaign-card__support-note">{!canEdit ? 'Editing this type is not supported.' : ''}</span>

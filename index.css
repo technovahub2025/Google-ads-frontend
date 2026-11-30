@@ -313,6 +313,45 @@
     line-height: 1.35;
   }
 
+  .google-campaign-card__metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .75rem;
+    border-radius: .75rem;
+    background: #f1f5f9;
+    padding: .8rem;
+  }
+
+  .google-campaign-card__metrics div {
+    min-width: 0;
+  }
+
+  .google-campaign-card__metrics span,
+  .google-campaign-card__metrics strong {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .google-campaign-card__metrics span {
+    color: #64748b;
+    font-size: .7rem;
+    line-height: 1.3;
+  }
+
+  .google-campaign-card__metrics strong {
+    margin-top: .2rem;
+    color: #1e293b;
+    font-size: .9rem;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .google-campaign-date-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 10rem));
+    gap: .5rem;
+  }
+
   .google-campaign-card__actions {
     align-items: center;
     justify-content: space-between;
@@ -367,6 +406,15 @@
 
     .google-campaign-grid {
       grid-template-columns: 1fr;
+    }
+
+    .google-campaign-card__metrics {
+      grid-template-columns: 1fr;
+    }
+
+    .google-campaign-date-fields {
+      grid-template-columns: 1fr;
+      width: 100%;
     }
   }
 
