@@ -72,7 +72,7 @@ function PaymentGuidance({ arrangement, customerId }) {
         <div className="space-y-3">
           <p className={guidanceClass}><strong>Monthly invoicing.</strong> Google issues invoices for advertising costs. Open Google Ads to check invoices and payment instructions.</p>
           <p className={guidanceClass}>Google Ads shows invoice amounts, due dates, and payment history.</p>
-          <BillingSummaryAction customerId />
+          <BillingSummaryAction customerId={customerId} />
         </div>
       )
     case 'automatic_payments':
