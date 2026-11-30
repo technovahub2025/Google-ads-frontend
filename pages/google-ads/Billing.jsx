@@ -10,7 +10,10 @@ const cardTitleClass = 'ads-section-title'
 const detailLabelClass = 'text-xs font-medium leading-5 text-slate-600 sm:text-sm'
 const detailValueClass = 'mt-1 break-words text-sm font-semibold leading-6 text-on-surface sm:text-base'
 const guidanceClass = 'ads-description'
-const billingSummaryUrl = (customerId) => `https://ads.google.com/aw/billing/summary?__c=${encodeURIComponent(customerId)}`
+const validCustomerId = (customerId) => typeof customerId === 'string' && /^\d{10}$/.test(customerId)
+const billingSummaryUrl = (customerId) => validCustomerId(customerId)
+  ? `https://ads.google.com/aw/billing/summary?__c=${encodeURIComponent(customerId)}`
+  : null
 const billingHelpUrl = 'https://support.google.com/google-ads/answer/2497582?hl=en'
 const googleAdsAndroidUrl = 'https://play.google.com/store/apps/details?id=com.google.android.apps.adwords'
 
@@ -28,6 +31,8 @@ const billingError = (error) => {
 }
 
 function PaymentGuidance({ arrangement, customerId }) {
+  const summaryUrl = billingSummaryUrl(customerId)
+
   switch (arrangement) {
     case 'prepaid':
       return (
@@ -38,14 +43,18 @@ function PaymentGuidance({ arrangement, customerId }) {
           <p>For UPI in India, use the Google Ads Android app and choose UPI if it appears under Billing → Summary → Make a payment. Google determines eligibility, which includes prepaid billing in INR, an Indian billing address, and a UPI-enabled Indian bank account.</p>
           <p>Check Available Funds in Billing → Summary and use Billing Activity to see whether Google has posted your payment.</p>
           <div className="flex flex-col gap-2 border-t border-primary/20 pt-4 sm:flex-row sm:flex-wrap sm:items-center">
-            <a href={billingSummaryUrl(customerId)} target="_blank" rel="noopener noreferrer" className={`${buttonClass} ads-button--primary`}>
-              {/* Lucide Circle Plus (ISC) */}
-              <svg aria-hidden="true" className="size-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M8 12h8M12 8v8" />
-              </svg>
-              Add Funds
-            </a>
+            {summaryUrl ? (
+              <a href={summaryUrl} target="_blank" rel="noopener noreferrer" className={`${buttonClass} ads-button--primary`}>
+                {/* Lucide Circle Plus (ISC) */}
+                <svg aria-hidden="true" className="size-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M8 12h8M12 8v8" />
+                </svg>
+                Add Funds
+              </a>
+            ) : (
+              <span role="status" className="text-sm text-slate-600">Add Funds is unavailable until a valid Google Ads Customer ID is verified.</span>
+            )}
             <a href={billingHelpUrl} target="_blank" rel="noopener noreferrer" className={buttonClass}>Google Ads Billing Help</a>
             <a href={googleAdsAndroidUrl} target="_blank" rel="noopener noreferrer" className={buttonClass}>Google Ads Android app for UPI</a>
           </div>

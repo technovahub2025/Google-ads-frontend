@@ -149,7 +149,7 @@ export const googleAdsApi = {
   getBilling: async (signal) => {
     const key = `billing:${getNexionSession()?.userId || 'anonymous'}`
     const result = await cache.fetchGoogleAdsCache(key, (requestSignal) => googleAdsFetch('/api/google-ads/billing', { signal: requestSignal, cache: 'no-store' }), { ttl: 60_000, signal })
-    if (result?.success !== true || result.billing?.connectionStatus !== 'connected' || !/^\d{10}$/.test(result.billing?.account?.customerId)) {
+    if (result?.success !== true || result.billing?.connectionStatus !== 'connected' || typeof result.billing?.account?.customerId !== 'string' || !/^\d{10}$/.test(result.billing.account.customerId)) {
       throw new Error('Google Ads billing details could not be verified. Try again.')
     }
     return result.billing
