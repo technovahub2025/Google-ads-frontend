@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGoogleAdsAccount } from '../../context/GoogleAdsAccountContext.jsx'
 import { getNexionSession, googleAdsApi } from '../../services/googleAdsApi.js'
 import { MANAGEMENT, managementRows, managementPayload } from '../../utils/googleAdsManagement.js'
 import { hasPerformanceMaxDraft, performanceMaxDraftKey } from '../../utils/performanceMaxDraft.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
-import { formatCurrency } from '../../utils/format.js'
+import { formatCurrency, formatNumber } from '../../utils/format.js'
 import { readGoogleAdsCache, writeGoogleAdsCache } from '../../services/googleAdsCache.js'
 
 const inputClass = 'ads-control'
@@ -58,7 +58,7 @@ export function ManagementForm({ kind, row, dependencies, onClose, onSave }) {
   </div>
 }
 
-export default function GoogleAdsResourceManager({ kind, CreateForm = ManagementForm }) {
+export default function GoogleAdsResourceManager({ kind, CreateForm = ManagementForm, performanceCampaigns = null, performanceLoading = false, performanceError = null, dateRangeControl = null }) {
   const { selected, loading: accountLoading } = useGoogleAdsAccount()
   const config = MANAGEMENT[kind], selectionKey = selected?.key
   const currentSelection = useRef(selectionKey)
@@ -68,6 +68,7 @@ export default function GoogleAdsResourceManager({ kind, CreateForm = Management
   const [editor, setEditor] = useState(null), [action, setAction] = useState(null), [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(''), [error, setError] = useState('')
   const [campaignFilter, setCampaignFilter] = useState(''), [groupFilter, setGroupFilter] = useState('')
+  const performanceById = useMemo(() => new Map((Array.isArray(performanceCampaigns) ? performanceCampaigns : []).map((campaign) => [String(campaign.id), campaign])), [performanceCampaigns])
   useEffect(() => {
     setEditor(null); setAction(null); setError(''); setMessage(''); setCampaignFilter(''); setGroupFilter(''); setState(readGoogleAdsCache(`page:${selectionKey}:${kind}`) || null)
   }, [selectionKey, kind])
@@ -115,7 +116,7 @@ export default function GoogleAdsResourceManager({ kind, CreateForm = Management
   const Form = editor?.row ? ManagementForm : CreateForm
   const removingBudget = kind === 'budgets' && action?.type === 'remove'
   return <section className="ads-stack">
-    <div className="ads-toolbar"><h2 className="ads-page-title">{config.title}</h2><div className="ads-actions"><button disabled={!selected || busy} onClick={() => setRevision((value) => value + 1)} className={buttonClass}>Refresh</button><button disabled={!selected || !current?.dependencies || busy} onClick={() => setEditor({ key: selectionKey, dependencies: current.dependencies })} className="ads-button ads-button--primary">Create {kind === 'adGroups' ? 'Ad Group' : kind === 'ads' ? 'Ad' : kind === 'budgets' ? 'Budget' : kind === 'keywords' ? 'Keyword' : 'Campaign'}</button></div></div>
+    <div className="ads-toolbar"><h2 className="ads-page-title">{config.title}</h2><div className="ads-actions">{dateRangeControl}<button disabled={!selected || busy} onClick={() => setRevision((value) => value + 1)} className={buttonClass}>Refresh</button><button disabled={!selected || !current?.dependencies || busy} onClick={() => setEditor({ key: selectionKey, dependencies: current.dependencies })} className="ads-button ads-button--primary">Create {kind === 'adGroups' ? 'Ad Group' : kind === 'ads' ? 'Ad' : kind === 'budgets' ? 'Budget' : kind === 'keywords' ? 'Keyword' : 'Campaign'}</button></div></div>
     {kind === 'campaigns' && <p className="ads-description">New campaigns use Performance Max and are created paused.</p>}
     {(error || current?.error) && <p role="alert" className="text-red-700">{error || current.error}</p>}
     {message && <p role="status">{message}</p>}
@@ -126,7 +127,55 @@ export default function GoogleAdsResourceManager({ kind, CreateForm = Management
         <label className="ads-field">Campaign <select className={inputClass} value={campaignFilter} onChange={(event) => { setCampaignFilter(event.target.value); setGroupFilter('') }}><option value="">All campaigns</option>{current.dependencies.campaigns.map((item) => <option key={item.campaign.id} value={item.campaign.id}>{item.campaign.name}</option>)}</select></label>
         {['ads', 'keywords'].includes(kind) && <label className="ads-field">Ad group <select className={inputClass} value={groupFilter} onChange={(event) => setGroupFilter(event.target.value)}><option value="">All ad groups</option>{current.dependencies.groups.filter((item) => !campaignFilter || String(item.campaign.id) === campaignFilter).map((item) => <option key={item.ad_group.id} value={item.ad_group.id}>{item.ad_group.name}</option>)}</select></label>}
       </div>}
-      <div className="ads-table-scroll ads-card" tabIndex={0} role="region" aria-label={config.title}><table className="ads-table min-w-[680px]"><thead><tr>{['Name / ID', 'Campaign / Ad group', 'Status / Type', 'Settings', 'Actions'].map((title) => <th key={title} className={title === 'Actions' ? 'text-right' : undefined}>{title}</th>)}</tr></thead><tbody>
+      {kind === 'campaigns' && <div className="google-campaign-grid" role="list" aria-label="Google Ads campaigns">
+        {rows.map((row) => {
+          const status = String(row.status || '').toUpperCase()
+          const statusClass = status === 'ENABLED' ? 'google-campaign-status--enabled' : status === 'PAUSED' ? 'google-campaign-status--paused' : 'google-campaign-status--removed'
+          const canEdit = Boolean(row.supported)
+          const canChangeStatus = Boolean(row.canChangeStatus ?? row.supported)
+          const metrics = performanceById.get(String(row.id))
+          const metricValue = (key, format) => {
+            if (performanceLoading && !performanceError) return '…'
+            const value = metrics?.[key]
+            return Number.isFinite(Number(value)) && Object.prototype.hasOwnProperty.call(metrics || {}, key) ? format(value) : '—'
+          }
+          return <article key={row.id} className="google-campaign-card" role="listitem">
+            <div className="google-campaign-card__body">
+              <div className="google-campaign-card__header">
+                <div className="google-campaign-card__identity">
+                  <div className="google-campaign-card__icon" aria-hidden="true"><span className="material-symbols-outlined">campaign</span></div>
+                  <div className="google-campaign-card__title-wrap">
+                    <h3 className="google-campaign-card__title">{row.name}</h3>
+                    <span className="google-campaign-card__id">ID {row.id}</span>
+                  </div>
+                </div>
+                <span className={`google-campaign-status ${statusClass}`}>{status || 'UNKNOWN'}</span>
+              </div>
+              <div className="google-campaign-card__details">
+                <div><span>Campaign type</span><strong>{row.type || '—'}</strong></div>
+                <div><span>Bidding strategy</span><strong>{row.biddingStrategy || '—'}</strong></div>
+                <div><span>Daily budget</span><strong>{row.amount !== undefined ? formatCurrency(row.amount, selected.currency) : '—'}</strong></div>
+                <div><span>Schedule</span><strong>{row.startDate ? `${row.startDate} – ${row.endDate || 'No end date'}` : 'Not set'}</strong></div>
+              </div>
+              <div className="google-campaign-card__metrics" aria-label="Campaign performance metrics">
+                <div><span>Budget</span><strong>{row.amount !== undefined ? formatCurrency(row.amount, selected.currency) : '—'}</strong></div>
+                <div><span>Spend</span><strong>{metricValue('cost', (value) => formatCurrency(value, selected.currency))}</strong></div>
+                <div><span>Conversions</span><strong>{metricValue('conversions', (value) => formatNumber(value))}</strong></div>
+              </div>
+              <div className="google-campaign-card__actions">
+                <span className="google-campaign-card__support-note">{!canEdit ? 'Editing this type is not supported.' : ''}</span>
+                <div className="ads-actions justify-end">
+                  <button disabled={!canChangeStatus || busy} onClick={() => setAction({ type: 'status', row })} className="ads-button ads-button--compact google-campaign-action" aria-label={status === 'ENABLED' ? 'Pause campaign' : 'Enable campaign'} title={status === 'ENABLED' ? 'Pause' : 'Enable'}><span className="material-symbols-outlined text-[18px]">{status === 'ENABLED' ? 'pause' : 'play_arrow'}</span></button>
+                  <button disabled={!canEdit || busy} onClick={() => setEditor({ key: selectionKey, row, dependencies: current.dependencies })} className="ads-button ads-button--compact google-campaign-action" aria-label="Edit campaign" title="Edit"><span className="material-symbols-outlined text-[18px]">edit</span></button>
+                  <button disabled={!canChangeStatus || busy} onClick={() => setAction({ type: 'remove', row })} className="ads-button ads-button--compact ads-button--danger google-campaign-action" aria-label="Remove campaign" title="Remove"><span className="material-symbols-outlined text-[18px]">delete</span></button>
+                </div>
+              </div>
+            </div>
+          </article>
+        })}
+        {!rows.length && <div className="google-campaign-empty">No campaigns found for this account.</div>}
+      </div>}
+      {kind !== 'campaigns' && <div className="ads-table-scroll ads-card" tabIndex={0} role="region" aria-label={config.title}><table className="ads-table min-w-[680px]"><thead><tr>{['Name / ID', 'Campaign / Ad group', 'Status / Type', 'Settings', 'Actions'].map((title) => <th key={title} className={title === 'Actions' ? 'text-right' : undefined}>{title}</th>)}</tr></thead><tbody>
         {rows.filter((row) => (!campaignFilter || row.campaignId === campaignFilter) && (!groupFilter || row.adGroupId === groupFilter)).map((row) => <tr key={`${row.adGroupId || ''}:${row.id}`}>
           <td className="min-w-36 font-medium">{row.name}<br /><small className="font-mono font-normal text-slate-600">{row.id}</small></td><td>{row.campaignName || '—'}{row.adGroupName && <><br />{row.adGroupName}</>}</td><td>{row.status}<br />{row.type || row.matchType || row.period}</td>
           <td className="max-w-72">{row.amount !== undefined && <>{formatCurrency(row.amount, selected.currency)} {kind === 'budgets' ? row.period : '/ day'}<br /></>}{row.biddingStrategy}{row.startDate && <><br />{row.startDate} – {row.endDate || 'No end date'}</>}{row.deliveryMethod}{row.cpcBid !== undefined && formatCurrency(row.cpcBid, selected.currency)}{row.finalUrl && <><br />{row.finalUrl}</>}</td>
@@ -137,7 +186,7 @@ export default function GoogleAdsResourceManager({ kind, CreateForm = Management
           </div>{!row.supported && <small>Editing this type is not supported.</small>}</td>
         </tr>)}
         {!rows.length && <tr><td colSpan={5} className="p-6">No {config.title.toLowerCase()} found for this account.</td></tr>}
-      </tbody></table></div>
+      </tbody></table></div>}
     </>}
     {editor && editor.key === selectionKey && <Form key={`${selectionKey}:${editor.row?.id || 'new'}`} kind={kind} account={selected} row={editor.row} dependencies={editor.dependencies} onClose={() => setEditor(null)} onSave={(values) => mutate(`${config.path}${editor.row ? '/edit' : ''}`, editor.row ? 'PUT' : 'POST', { ...values, ...(editor.row ? idValues(kind, editor.row) : {}) })} />}
     {action && <ConfirmDialog isOpen onClose={() => setAction(null)} onConfirm={confirm} title={removingBudget ? 'Delete campaign budget?' : action.type === 'remove' ? 'Remove from Google Ads?' : action.row.status === 'ENABLED' ? 'Pause serving?' : 'Enable serving?'} message={removingBudget ? 'Only budgets that are not assigned to a campaign can be deleted. Deletion is permanent.' : action.type === 'remove' ? 'Removal is permanent in Google Ads.' : action.row.status === 'ENABLED' ? 'This stops this resource from serving.' : 'Enabling may start ad delivery and spending when parent resources are enabled.'} />}

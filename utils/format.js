@@ -1,6 +1,7 @@
 export const formatCurrency = (value, currency = '₹') => {
   if (value == null) return '—'
-  return `${currency} ${Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const label = String(currency || '').toUpperCase() === 'INR' ? '₹' : currency
+  return `${label}${label === '₹' ? '' : ' '}${Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 export const formatNumber = (value) => {

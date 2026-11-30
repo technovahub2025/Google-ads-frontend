@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getNexionSession, googleAdsApi } from '../../services/googleAdsApi.js'
 import * as cacheModule from '../../services/googleAdsCache.js'
+import { formatCurrency } from '../../utils/format.js'
 const readGoogleAdsCache = (...args) => cacheModule.readGoogleAdsCache?.(...args)
 const writeGoogleAdsCache = (...args) => cacheModule.writeGoogleAdsCache?.(...args)
 
@@ -28,6 +29,21 @@ const billingError = (error) => {
   if (error.status === 401) return 'Sign in to NEXION again to view Google Ads billing.'
   if (error.status === 403 && !billingErrors.has(error.code)) return 'You do not have access to Google Ads billing in NEXION.'
   return billingErrors.get(error.code) || 'Google Ads billing is temporarily unavailable. Try again.'
+}
+
+function formatAvailableFunds(availableFunds, currency) {
+  if (availableFunds?.status !== 'available' || availableFunds.amount === null || availableFunds.amount === undefined) return 'Available funds are unavailable from Google Ads for this account.'
+  try {
+    const code = availableFunds.currency || currency || 'INR'
+    if (String(code).toUpperCase() === 'INR') return formatCurrency(availableFunds.amount, 'INR')
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(availableFunds.amount)
+  } catch {
+    return `${availableFunds.amount} ${availableFunds.currency || currency || ''}`.trim()
+  }
+}
+
+function BillingSummaryAction({ customerId, label = 'Manage Billing' }) {
+  return <a href={billingSummaryUrl(customerId)} target="_blank" rel="noopener noreferrer" className={`${buttonClass} ads-button--primary`}>{label}</a>
 }
 
 function PaymentGuidance({ arrangement, customerId }) {
@@ -62,10 +78,11 @@ function PaymentGuidance({ arrangement, customerId }) {
       )
     case 'monthly_invoicing':
       return (
-        <>
+        <div className="space-y-3">
           <p className={guidanceClass}><strong>Monthly invoicing.</strong> Google issues invoices for advertising costs. Open Google Ads to check invoices and payment instructions.</p>
           <p className={guidanceClass}>Google Ads shows invoice amounts, due dates, and payment history.</p>
-        </>
+          <BillingSummaryAction customerId={customerId} />
+        </div>
       )
     case 'automatic_payments':
       return <p className={guidanceClass}><strong>Automatic payments.</strong> Google charges your payment method after costs accrue. Open Billing → Settings in Google Ads to review or update your payment method.</p>
@@ -128,6 +145,7 @@ export default function Billing() {
             <section aria-labelledby="billing-payment" className={`${cardClass} space-y-4`}>
               <h2 id="billing-payment" className={cardTitleClass}>Payment setting</h2>
               <PaymentGuidance arrangement={billing.paymentArrangement} customerId={billing.account.customerId} />
+              <p className={guidanceClass}><strong>Available funds:</strong> {billing.paymentArrangement === 'monthly_invoicing' ? 'Available funds are not applicable to monthly invoicing.' : formatAvailableFunds(billing.availableFunds, billing.account.currency)}</p>
             </section>
           </>
         )}

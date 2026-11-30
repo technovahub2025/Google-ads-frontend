@@ -273,6 +273,7 @@ export default function CampaignCreationWizard({ account, onClose, onSave }) {
   const dialog = useRef(null)
   const heading = useRef(null)
   const posting = useRef(false)
+  const closing = useRef(false)
   const catalogKey = ({ 1: 'languages', 3: 'goals', 5: 'audiences' })[step]
   const catalog = catalogs[catalogKey]
   const { id, connectionId } = account
@@ -373,9 +374,22 @@ export default function CampaignCreationWizard({ account, onClose, onSave }) {
     if (reviewing && step < 7) navigate(7)
     else { setReviewing(false); navigate(step - 1) }
   }
-  const closeWithDraft = () => {
-    if (!created && typeof window.confirm === 'function' && !window.confirm('Close campaign setup? Your unfinished draft will remain saved for this NEXION user and Google Ads account.')) return
-    onClose()
+  const closeWithDraft = async () => {
+    if (closing.current) return
+    if (!created && typeof window.confirm === 'function' && !window.confirm('Close campaign setup? Your unfinished draft will be discarded for this NEXION user and Google Ads account.')) return
+    if (created) {
+      onClose()
+      return
+    }
+    closing.current = true
+    setBusy(true)
+    try {
+      await saveQueue.current.catch(() => {})
+      await clearPerformanceMaxDraft(draftKey)
+    } finally {
+      setBusy(false)
+      onClose()
+    }
   }
   if (restoring) return <div role="status" className="pmax-wizard-loading">Restoring your saved Performance Max draft…</div>
   const biddingValue = draft.biddingStrategy === 'MAXIMIZE_CONVERSION_VALUE'
