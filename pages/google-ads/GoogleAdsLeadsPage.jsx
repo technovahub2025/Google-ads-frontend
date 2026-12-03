@@ -58,7 +58,7 @@ export default function GoogleAdsLeadsPage() {
   const current = state?.key === selectionKey ? state : null
   const visibleLeads = current?.leads || []
   const campaigns = useMemo(() => {
-    const ids = new Set([...campaignNames.keys(), ...visibleLeads.map((lead) => String(lead.campaignId || '').trim()).filter(Boolean)])
+    const ids = new Set(visibleLeads.map((lead) => String(lead.campaignId || '').trim()).filter(Boolean))
     return [...ids].sort((left, right) => (campaignNames.get(left) || 'Campaign name unavailable').localeCompare(campaignNames.get(right) || 'Campaign name unavailable'))
   }, [campaignNames, visibleLeads])
   const visibleIds = useMemo(() => visibleLeads.map((lead) => String(lead.leadId)), [visibleLeads])
